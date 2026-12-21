@@ -1,0 +1,978 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Cahier des loyers</title>
+<meta name="description" content="Suivi des loyers et de la lumière pour les bailleurs : paiements, reçus WhatsApp et arriérés.">
+<meta name="theme-color" content="#1D3FBB">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one column ledger. Month bar, totals, then one card per tenant. Forms, weekly light list and receipts slide up as sheets. */
+:root{
+  --bg:#F2F5F7; --surface:#FFFFFF; --surface-2:#E8EDF2; --ink:#142030; --ink-2:#4B5A6B; --line:#D3DCE5;
+  --accent:#1D3FBB; --accent-ink:#FFFFFF; --accent-soft:#E2E8FA;
+  --ok:#0F7A4A; --ok-soft:#DCF2E7; --warn:#8F5400; --warn-soft:#FAEAC8; --bad:#B3261E; --bad-soft:#FBE0DD;
+  --scrim:rgba(10,16,24,.55);
+  --f-display:'Space Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-mono:'IBM Plex Mono',ui-monospace,'SFMono-Regular',Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E141B; --surface:#161E28; --surface-2:#1E2935; --ink:#E7EDF3; --ink-2:#9DAABA; --line:#2B3744;
+    --accent:#86A0FF; --accent-ink:#0B1230; --accent-soft:#1B2547;
+    --ok:#52D196; --ok-soft:#123227; --warn:#F2B957; --warn-soft:#3A2C10; --bad:#FF9088; --bad-soft:#3D1B19;
+    --scrim:rgba(0,0,0,.65);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E141B; --surface:#161E28; --surface-2:#1E2935; --ink:#E7EDF3; --ink-2:#9DAABA; --line:#2B3744;
+  --accent:#86A0FF; --accent-ink:#0B1230; --accent-soft:#1B2547;
+  --ok:#52D196; --ok-soft:#123227; --warn:#F2B957; --warn-soft:#3A2C10; --bad:#FF9088; --bad-soft:#3D1B19;
+  --scrim:rgba(0,0,0,.65);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{max-width:640px;margin:0 auto;padding-block:20px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.top>div{min-width:0}
+.kicker{margin:0;color:var(--ink-2);font-size:13px;overflow-wrap:anywhere}
+h1{margin:2px 0 0;font:700 26px/1.15 var(--f-display);letter-spacing:-.01em;text-wrap:balance}
+h2{margin:0;font:600 19px/1.25 var(--f-display);text-wrap:balance}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-weight:600;text-decoration:none;color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.small{min-height:36px;padding:6px 12px;font-size:14px}
+.btn.quiet{background:transparent}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.months{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px}
+.months .btn{padding:0}
+.month-label{text-align:center;font:600 18px var(--f-display);text-transform:capitalize}
+.totals{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.totals-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.totals-line strong{font:600 20px var(--f-mono);font-variant-numeric:tabular-nums}
+.totals-line span{color:var(--ink-2);font-size:13px}
+.bar{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:99px;width:0;transition:width .3s ease}
+.counts{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px}
+.counts span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.dot.ok{background:var(--ok)}.dot.idle{background:var(--ink-2)}.dot.bad{background:var(--bad)}
+.list{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.card-head>div{min-width:0}
+.name{margin:0;font:600 17px/1.3 var(--f-display);overflow-wrap:anywhere}
+.sub{margin:0;color:var(--ink-2);font-size:13px;overflow-wrap:anywhere}
+.pill{flex:none;padding:3px 10px;border-radius:99px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.pill.idle{background:var(--surface-2);color:var(--ink-2)}
+.paid{font:500 14px var(--f-mono);font-variant-numeric:tabular-nums;margin:0}
+.paid-lines{display:flex;flex-direction:column;gap:4px}
+.arrears{padding:8px 12px;border-radius:8px;background:var(--bad-soft);color:var(--bad);font-size:14px;font-weight:500;display:flex;flex-direction:column;gap:2px}
+.arrears p{margin:0}
+.pay-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.pay-list li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.pay-list .d{color:var(--ink-2);font-family:var(--f-mono);font-size:13px}
+.pay-list .a{min-width:0;overflow-wrap:anywhere}
+.pay-list .a b{font-family:var(--f-mono);font-weight:500;font-variant-numeric:tabular-nums}
+.st{font-weight:600;font-size:13px}
+.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}.st.warn{color:var(--warn)}.st.idle{color:var(--ink-2)}
+.card-actions{display:flex;flex-wrap:wrap;gap:8px}
+.card-actions .primary{flex:1 1 200px}
+.add{border:1.5px dashed var(--line);background:transparent;border-radius:12px;min-height:52px;color:var(--accent);font-weight:600}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:24px 16px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.empty p{margin:0;color:var(--ink-2);max-width:46ch}
+.note{margin:0;padding:10px 12px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:13.5px}
+#scrim{position:fixed;inset:0;background:var(--scrim);z-index:20}
+#sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;max-height:92%;overflow-y:auto;background:var(--bg);border-radius:16px 16px 0 0;border:1px solid var(--line);border-bottom:0;z-index:21;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));outline:none;animation:up .2s ease-out}
+@keyframes up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.stack{display:flex;flex-direction:column;gap:14px}
+form{display:flex;flex-direction:column;gap:14px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;font-weight:600;color:var(--ink-2)}
+input,select{width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:16px}
+.hint{margin:0;font-size:13px;color:var(--ink-2)}
+.err{margin:0;color:var(--bad);font-size:14px;font-weight:500;min-height:0}
+.err:empty{display:none}
+.receipt{background:var(--surface);border:1.5px dashed var(--ink-2);border-radius:6px;padding:18px 16px;font-family:var(--f-mono);font-size:14px;display:flex;flex-direction:column;gap:10px}
+.receipt .r-title{font:700 16px var(--f-display);letter-spacing:.08em;text-transform:uppercase;margin:0}
+.receipt .r-no{margin:0;color:var(--ink-2);font-size:13px}
+.receipt dl{margin:0;display:flex;flex-direction:column;gap:6px}
+.receipt dl>div{display:flex;justify-content:space-between;gap:16px;border-top:1px dotted var(--line);padding-top:6px}
+.receipt dt{color:var(--ink-2);flex:none}
+.receipt dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.receipt .big dd{font-weight:500;font-size:16px}
+.sheet-actions{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion: reduce){#sheet{animation:none}.bar>i{transition:none}#toast{transition:none}}
+.auth{max-width:420px;margin:0 auto;padding:56px max(16px,env(safe-area-inset-left,0px)) 40px;display:flex;flex-direction:column;gap:18px}
+.auth form{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.ok-msg{margin:0;padding:10px 12px;border-radius:8px;background:var(--ok-soft);color:var(--ok);font-size:14px;font-weight:500}
+.note.bad{background:var(--bad-soft);color:var(--bad)}
+.note.info{background:var(--accent-soft);color:var(--accent)}
+</style>
+
+<main class="auth" id="auth" hidden>
+  <div>
+    <p class="kicker">Suivi des paiements</p>
+    <h1>Cahier des loyers</h1>
+  </div>
+  <p class="kicker" id="authIntro">Connectez-vous pour retrouver votre cahier.</p>
+  <form id="authForm" novalidate>
+    <div class="field"><label for="a-email">Adresse email</label><input id="a-email" type="email" autocomplete="email" inputmode="email"></div>
+    <div class="field"><label for="a-pass">Mot de passe</label><input id="a-pass" type="password" autocomplete="current-password"><p class="hint" id="authHint" hidden>Au moins 6 caractères.</p></div>
+    <p class="err" id="authErr" role="alert"></p>
+    <p class="ok-msg" id="authOk" role="status" hidden></p>
+    <button class="btn primary" id="authBtn" type="submit">Se connecter</button>
+    <button class="btn quiet" id="authSwitch" type="button">Créer un compte</button>
+  </form>
+</main>
+
+<div class="app" hidden>
+  <header class="top">
+    <div>
+      <p class="kicker" id="place">Suivi des paiements</p>
+      <h1>Cahier des loyers</h1>
+    </div>
+    <div style="display:flex;gap:6px;flex:none"><button class="btn small quiet" id="btnAdmin" type="button" hidden>Abonnés</button><button class="btn small quiet" id="btnSettings" type="button">Réglages</button></div>
+  </header>
+
+  <nav class="months" aria-label="Choisir le mois">
+    <button class="btn" id="prev" type="button" aria-label="Mois précédent">&#8249;</button>
+    <div class="month-label" id="monthLabel" aria-live="polite"></div>
+    <button class="btn" id="next" type="button" aria-label="Mois suivant">&#8250;</button>
+  </nav>
+
+  <section class="totals" id="totals" hidden>
+    <div class="totals-line"><strong id="tCollected"></strong><span id="tExpected"></span></div>
+    <div class="bar" aria-hidden="true"><i id="tBar"></i></div>
+    <div class="counts" id="tCounts"></div>
+  </section>
+
+  <p class="note" id="subNote" hidden></p>
+  <p class="note" id="syncNote" hidden></p>
+  <section class="list" id="list" aria-live="polite"></section>
+  <button class="add" id="btnAdd" type="button" hidden>+ Ajouter un locataire</button>
+</div>
+
+<div id="scrim" hidden></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-label="Fenêtre" tabindex="-1" hidden><div id="sheetBody"></div></div>
+<div id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function(){
+'use strict';
+var MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+var MODES=['Espèces','MTN Mobile Money','Orange Money','Virement','Autre'];
+var KINDS={loyer:'Loyer',lumiere:'Lumière'};
+var $=function(s){return document.querySelector(s)};
+
+var db=null, tenants=[], payments=[], settings={};
+var loaded={t:false,p:false};
+var month=nowKey();
+
+/* ---------- helpers ---------- */
+function h(tag,attrs){
+  var e=document.createElement(tag), k, v;
+  attrs=attrs||{};
+  for(k in attrs){
+    v=attrs[k];
+    if(v==null||v===false) continue;
+    if(k==='class') e.className=v;
+    else if(k==='text') e.textContent=v;
+    else if(k.slice(0,2)==='on') e.addEventListener(k.slice(2),v);
+    else if(k==='value') e.value=v;
+    else e.setAttribute(k,v===true?'':v);
+  }
+  for(var i=2;i<arguments.length;i++){
+    var c=arguments[i];
+    if(c==null||c===false) continue;
+    if(Array.isArray(c)){c.forEach(function(x){if(x!=null&&x!==false)e.append(x.nodeType?x:document.createTextNode(String(x)))});}
+    else e.append(c.nodeType?c:document.createTextNode(String(c)));
+  }
+  return e;
+}
+function pad(n){return String(n).padStart(2,'0')}
+function mkey(y,m){return y+'-'+pad(m+1)}
+function nowKey(){var d=new Date();return mkey(d.getFullYear(),d.getMonth())}
+function idx(k){var p=String(k).split('-');return Number(p[0])*12+Number(p[1])-1}
+function fromIdx(i){return mkey(Math.floor(i/12),i%12)}
+function mlabel(k){var p=String(k).split('-');return MOIS[Number(p[1])-1]+' '+p[0]}
+function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function parseISO(s){var p=String(s).split('-');return new Date(Number(p[0]),Number(p[1])-1,Number(p[2]))}
+function todayISO(){return iso(new Date())}
+function mondayISO(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return iso(x)}
+function addDays(s,n){var d=parseISO(s);d.setDate(d.getDate()+n);return iso(d)}
+function curMonday(){return mondayISO(new Date())}
+function shortDate(s){var p=String(s).split('-');return p[2]+'/'+p[1]}
+function weekLabel(w){return 'Semaine du '+shortDate(w)+' au '+shortDate(addDays(w,6))}
+function fmtDate(s){var p=String(s||'').split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:''}
+function num(n){return Number(n||0).toLocaleString('fr-FR').replace(/[  ]/g,' ')}
+function money(n){return num(n).replace(/ /g,' ')+' FCFA'}
+function moneyText(n){return num(n)+' FCFA'}
+function toast(msg){var t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('on')},2600)}
+function noWrite(){toast("Impossible d'enregistrer. Vérifiez votre connexion et reconnectez-vous.")}
+
+/* Mondays that fall inside a month, e.g. weeksOf('2026-12') */
+function weeksOf(m){
+  var p=String(m).split('-'), y=Number(p[0]), mo=Number(p[1])-1, d=new Date(y,mo,1), out=[];
+  while(d.getDay()!==1) d.setDate(d.getDate()+1);
+  while(d.getMonth()===mo){out.push(iso(d));d.setDate(d.getDate()+7)}
+  return out;
+}
+
+/* ---------- money logic ---------- */
+function kindOf(p){return p.kind==='lumiere'?'lumiere':'loyer'}
+function payWeek(p){return p.week||mondayISO(parseISO(p.paidOn||todayISO()))}
+function paidRent(tid,m){
+  return payments.reduce(function(a,p){return (p.tenantId===tid&&kindOf(p)==='loyer'&&p.month===m)?a+(Number(p.amount)||0):a},0);
+}
+function paidLight(tid,w){
+  return payments.reduce(function(a,p){return (p.tenantId===tid&&kindOf(p)==='lumiere'&&payWeek(p)===w)?a+(Number(p.amount)||0):a},0);
+}
+/* light: list of {from: Monday, amount} so a new amount only counts from its week */
+function rates(t){
+  return Array.isArray(t.lightRates)?t.lightRates.slice().sort(function(a,b){return String(a.from).localeCompare(String(b.from))}):[];
+}
+function lightFrom(t){var r=rates(t);return r.length?r[0].from:null}
+function lightDueWeek(t,w){var a=0;rates(t).forEach(function(x){if(x.from<=w)a=Number(x.amount)||0});return a}
+function lastRate(t){var r=rates(t);return r.length?(Number(r[r.length-1].amount)||0):0}
+
+function rentArrears(t,m){
+  var s=0, i;
+  for(i=idx(t.startMonth||m);i<idx(m);i++) s+=Math.max(0,(Number(t.rent)||0)-paidRent(t.id,fromIdx(i)));
+  return s;
+}
+function lightArrears(t,beforeISO){
+  var f=lightFrom(t), cm=curMonday(), s=0, w;
+  if(!f) return 0;
+  for(w=f;w<beforeISO&&w<cm;w=addDays(w,7)) s+=Math.max(0,lightDueWeek(t,w)-paidLight(t.id,w));
+  return s;
+}
+/* everything overdue today: past months of rent and past weeks of light */
+function overdueTotal(t){
+  var s=0, i, w, f=lightFrom(t), cm=curMonday();
+  for(i=idx(t.startMonth||nowKey());i<idx(nowKey());i++) s+=Math.max(0,(Number(t.rent)||0)-paidRent(t.id,fromIdx(i)));
+  if(f) for(w=f;w<cm;w=addDays(w,7)) s+=Math.max(0,lightDueWeek(t,w)-paidLight(t.id,w));
+  return s;
+}
+function status(t,m){
+  var rent=Number(t.rent)||0, rentPaid=paidRent(t.id,m), cm=curMonday();
+  var light=0, lightPaid=0, lightLate=0, lightMissing=false;  weeksOf(m).forEach(function(w){
+    if(w>cm) return;
+    var d=lightDueWeek(t,w);
+    if(!d) return;
+    var p=paidLight(t.id,w);
+    light+=d; lightPaid+=p;
+    if(p<d){lightMissing=true; if(w<cm) lightLate+=d-p}
+  });
+  var arrRent=rentArrears(t,m), arrLight=lightArrears(t,m+'-01');
+  var paid=rentPaid+lightPaid, s;
+  var overdueRent=idx(m)<idx(nowKey())&&rentPaid<rent;
+  if(rent>0&&rentPaid>=rent&&!lightMissing) s={k:'ok',txt:'Payé'};
+  else if(overdueRent||lightLate>0) s={k:'bad',txt:'En retard'};
+  else if(paid>0) s={k:'warn',txt:'Partiel'};
+  else s={k:'idle',txt:'Pas encore payé'};
+  s.rent=rent; s.rentPaid=rentPaid; s.light=light; s.lightPaid=lightPaid; s.lightLate=lightLate;
+  s.arrRent=arrRent; s.arrLight=arrLight; s.arr=arrRent+arrLight; s.paid=paid; s.due=rent+light;
+  return s;
+}
+function visibleTenants(){
+  return tenants.filter(function(t){return !t.archived&&idx(t.startMonth||nowKey())<=idx(month)})
+    .sort(function(a,b){return String(a.room||'').localeCompare(String(b.room||''),'fr',{numeric:true})||String(a.name||'').localeCompare(String(b.name||''),'fr')});
+}
+
+/* ---------- render ---------- */
+function render(){
+  var ready=loaded.t&&loaded.p;
+  $('#place').textContent=settings.place||'Suivi des paiements';
+  $('#monthLabel').textContent=mlabel(month);
+  var live=tenants.filter(function(t){return !t.archived});
+  var minI=live.length?Math.min.apply(null,live.map(function(t){return idx(t.startMonth||nowKey())})):idx(nowKey());
+  $('#prev').disabled=idx(month)<=minI;
+  $('#next').disabled=idx(month)>=idx(nowKey())+1;
+
+  var list=$('#list'), vis=visibleTenants();
+  var totals=$('#totals');
+  if(!ready&&!tenants.length){
+    totals.hidden=true; $('#btnAdd').hidden=true;
+    list.replaceChildren(h('div',{class:'empty'},h('p',{text:'Chargement du cahier…'})));
+    return;
+  }
+  if(!live.length){
+    totals.hidden=true; $('#btnAdd').hidden=true;
+    list.replaceChildren(h('div',{class:'empty'},
+      h('h2',{text:'Ajoutez vos locataires'}),
+      h('p',{text:"Notez chaque paiement ici. Chaque paiement donne un reçu à envoyer au locataire sur WhatsApp, et le cahier montre qui est à jour."}),
+      h('button',{class:'btn primary',type:'button',onclick:function(){openTenant(null)}},'Ajouter le premier locataire')));
+    return;
+  }
+  $('#btnAdd').hidden=false;
+  if(!vis.length){
+    totals.hidden=true;
+    list.replaceChildren(h('div',{class:'empty'},h('p',{text:'Aucun locataire à suivre pour ce mois.'})));
+    return;
+  }
+
+  var expected=0, collected=0, ok=0, wait=0, late=0;
+  var cards=vis.map(function(t){
+    var s=status(t,month);
+    expected+=s.due; collected+=s.paid;
+    if(s.k==='ok'&&s.arr===0) ok++;
+    else if(s.k==='bad'||s.arr>0) late++;
+    else wait++;
+    return tenantCard(t,s);
+  });
+  totals.hidden=false;
+  $('#tCollected').textContent=money(collected);
+  $('#tExpected').textContent='sur '+money(expected)+' attendus en '+mlabel(month);
+  $('#tBar').style.width=Math.min(100,expected?Math.round(collected/expected*100):0)+'%';
+  $('#tCounts').replaceChildren(
+    h('span',null,h('i',{class:'dot ok'}),ok+' à jour'),
+    h('span',null,h('i',{class:'dot idle'}),wait+' en attente'),
+    h('span',null,h('i',{class:'dot bad'}),late+' en retard'));
+  list.replaceChildren.apply(list,cards);
+}
+
+function tenantCard(t,s){
+  var wk=weeksOf(month);
+  var pays=payments.filter(function(p){
+    return p.tenantId===t.id&&(kindOf(p)==='lumiere'?wk.indexOf(payWeek(p))>=0:p.month===month);
+  }).sort(function(a,b){return String(a.paidOn).localeCompare(String(b.paidOn))});
+  var rows=pays.map(function(p){
+    var what=kindOf(p)==='lumiere'?'Lumière, sem. '+shortDate(payWeek(p)):'Loyer';
+    return h('li',null,
+      h('span',{class:'d',text:fmtDate(p.paidOn).slice(0,5)}),
+      h('span',{class:'a'},h('b',{text:money(p.amount)}),' · '+what+' · '+(p.method||'')),
+      h('button',{class:'btn small quiet',type:'button',onclick:function(){openReceipt(p)}},'Reçu'));
+  });
+  var lines=[];
+  if(s.arr>0){
+    var split=(s.arrRent>0&&s.arrLight>0)?' (loyer '+num(s.arrRent)+', lumière '+num(s.arrLight)+')':(s.arrLight>0?' (lumière)':'');
+    lines.push('Arriérés précédents : '+moneyText(s.arr)+split);
+  }
+  if(s.lightLate>0) lines.push('Lumière en retard ce mois : '+moneyText(s.lightLate));
+  var hasLight=(s.light>0||s.lightPaid>0);
+  return h('article',{class:'card'},
+    h('div',{class:'card-head'},
+      h('div',null,
+        h('p',{class:'name',text:t.name||'Sans nom'}),
+        h('p',{class:'sub',text:(t.room?t.room+' · ':'')+moneyText(t.rent)+' par mois'+(lastRate(t)>0?' · lumière '+moneyText(lastRate(t))+' par semaine':'')})),
+      h('span',{class:'pill '+s.k,text:s.txt})),
+    h('div',{class:'paid-lines'},
+      h('p',{class:'paid',text:'Loyer : '+num(s.rentPaid)+' / '+num(s.rent)+' FCFA'}),
+      hasLight?h('p',{class:'paid',text:'Lumière : '+num(s.lightPaid)+' / '+num(s.light)+' FCFA'}):null),
+    lines.length?h('div',{class:'arrears'},lines.map(function(x){return h('p',{text:x})})):null,
+    rows.length?h('ul',{class:'pay-list'},rows):null,
+    h('div',{class:'card-actions'},
+      h('button',{class:'btn primary',type:'button',onclick:function(){openPayment(t,month)}},'Enregistrer un paiement'),
+      h('button',{class:'btn quiet',type:'button',onclick:function(){openLightWeeks(t)}},'Fiche lumière'),
+      h('button',{class:'btn quiet',type:'button',onclick:function(){openTenant(t)}},'Modifier')));
+}
+
+/* ---------- sheets ---------- */
+var lastFocus=null;
+function openSheet(title,content){
+  var sheet=$('#sheet');
+  if(sheet.hidden) lastFocus=document.activeElement;
+  $('#sheetBody').replaceChildren(
+    h('div',{class:'sheet-head'},h('h2',{text:title}),h('button',{class:'btn small quiet',type:'button',onclick:closeSheet},'Fermer')),
+    content);
+  $('#scrim').hidden=false; sheet.hidden=false; sheet.scrollTop=0;
+  sheet.setAttribute('aria-label',title);
+  var f=sheet.querySelector('input,select');
+  (f||sheet).focus({preventScroll:true});
+}
+function closeSheet(){
+  $('#scrim').hidden=true; $('#sheet').hidden=true; $('#sheetBody').replaceChildren();
+  if(lastFocus&&lastFocus.focus){try{lastFocus.focus({preventScroll:true})}catch(e){}}
+}
+$('#scrim').addEventListener('click',closeSheet);
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
+
+function field(label,input,extra){
+  return h('div',{class:'field'},h('label',{for:input.id,text:label}),input,extra||null);
+}
+function monthSelect(id,lo,hi,sel){
+  var s=h('select',{id:id}), i;
+  for(i=hi;i>=lo;i--) s.append(h('option',{value:fromIdx(i),text:mlabel(fromIdx(i))}));
+  s.value=sel; return s;
+}
+
+/* ---------- weekly light list ---------- */
+function openLightWeeks(t){
+  var f=lightFrom(t), cm=curMonday(), hasRate=!!f;
+  var items=[], older=0, w, lo;
+  if(hasRate){
+    lo=addDays(cm,-7*15);
+    if(f>lo) lo=f;
+    for(w=f;w<lo&&w<cm;w=addDays(w,7)) older+=Math.max(0,lightDueWeek(t,w)-paidLight(t.id,w));
+    for(w=cm;w>=lo;w=addDays(w,-7)) items.push(weekRow(t,w,cm));
+  }
+  var pays=payments.filter(function(p){return p.tenantId===t.id&&kindOf(p)==='lumiere'})
+    .sort(function(a,b){return String(b.paidOn).localeCompare(String(a.paidOn))}).slice(0,8);
+  var payRows=pays.map(function(p){
+    return h('li',null,
+      h('span',{class:'d',text:fmtDate(p.paidOn).slice(0,5)}),
+      h('span',{class:'a'},h('b',{text:money(p.amount)}),' · sem. '+shortDate(payWeek(p))+' · '+(p.method||'')),
+      h('button',{class:'btn small quiet',type:'button',onclick:function(){openReceipt(p)}},'Reçu'));
+  });
+
+  /* the weekly light amount is set here, apart from the rent */
+  var amount=h('input',{id:'f-light',type:'text',inputmode:'numeric',autocomplete:'off',value:hasRate&&lastRate(t)>0?String(lastRate(t)):''});
+  amount.placeholder='Ex : 1 000';
+  var startIn=h('input',{id:'f-light-from',type:'date',value:cm});
+  var err=h('p',{class:'err',role:'alert'});
+  var save=h('button',{class:'btn primary',type:'submit'},hasRate?'Enregistrer le montant':'Commencer le suivi de la lumière');
+  var form=h('form',{onsubmit:function(e){
+    e.preventDefault();
+    if(!db) return noWrite();
+    if(blocked()) return;
+    var la=parseInt(String(amount.value).replace(/\D/g,''),10);
+    if(isNaN(la)||(!hasRate&&la<=0)){err.textContent='Entrez le montant de lumière par semaine en FCFA.';return}
+    var newRates=rates(t).map(function(x){return {from:x.from,amount:Number(x.amount)||0}});
+    if(!newRates.length){
+      newRates=[{from:mondayISO(parseISO(startIn.value||todayISO())),amount:la}];
+    } else {
+      var last=newRates[newRates.length-1];
+      if(la!==last.amount){
+        if(last.from>=cm) last.amount=la;
+        else newRates.push({from:cm,amount:la});
+      }
+    }
+    err.textContent=''; save.disabled=true;
+    db.doc('tenants/'+t.id).update({lightRates:newRates}).then(function(){
+      toast('Montant de lumière enregistré');
+      openLightWeeks(Object.assign({},t,{lightRates:newRates}));
+    }).catch(function(){save.disabled=false;err.textContent="L'enregistrement a échoué. Réessayez."});
+  }},
+    field('Lumière par semaine (FCFA)',amount,
+      h('p',{class:'hint',text:hasRate?"Si vous changez le montant, il compte à partir de cette semaine. Les semaines passées ne changent pas.":"Montant que ce locataire paie chaque semaine pour la lumière."})),
+    hasRate?null:field('Suivi à partir du',startIn,
+      h('p',{class:'hint',text:'La semaine de cette date est la première semaine de lumière à payer.'})),
+    err,save);
+
+  openSheet('Fiche de lumière',h('div',{class:'stack'},
+    h('div',null,h('p',{class:'name',text:t.name||'Sans nom'}),
+      h('p',{class:'sub',text:(t.room?t.room+' · ':'')+(hasRate?moneyText(lastRate(t))+' par semaine, depuis le '+fmtDate(f):'Lumière pas encore réglée')})),
+    form,
+    hasRate&&f>cm?h('p',{class:'hint',text:'Le suivi commence la semaine du '+shortDate(f)+'.'}):null,
+    older>0?h('p',{class:'arrears'},'Semaines plus anciennes impayées : '+moneyText(older)):null,
+    items.length?h('h2',{text:'Semaines'}):null,
+    items.length?h('ul',{class:'pay-list'},items):null,
+    payRows.length?h('h2',{text:'Derniers paiements de lumière'}):null,
+    payRows.length?h('ul',{class:'pay-list'},payRows):null));
+}
+function weekRow(t,w,cm){
+  var due=lightDueWeek(t,w), paid=paidLight(t.id,w), rest=Math.max(0,due-paid), st, cls;
+  if(!due){st='Rien à payer';cls='idle'}
+  else if(paid>=due){st='Payé';cls='ok'}
+  else if(w<cm){st='En retard';cls='bad'}
+  else if(paid>0){st='Partiel';cls='warn'}
+  else{st='À payer';cls='idle'}
+  return h('li',null,
+    h('span',{class:'d',text:shortDate(w)}),
+    h('span',{class:'a'},h('b',{text:num(paid)+' / '+num(due)+' FCFA'}),' · ',h('span',{class:'st '+cls,text:st})),
+    rest>0?h('button',{class:'btn small',type:'button',onclick:function(){openPayment(t,nowKey(),{kind:'lumiere',week:w})}},'Payer'):h('span'));
+}
+
+/* ---------- payment form ---------- */
+function openPayment(t,defMonth,opts){
+  if(!db) return noWrite();
+    if(blocked()) return;
+  opts=opts||{};
+  var nowI=idx(nowKey()), mi=idx(defMonth), startI=idx(t.startMonth||defMonth), cm=curMonday();
+  var sel=monthSelect('f-month',Math.min(startI,mi),Math.max(nowI+1,mi),defMonth);
+  var lf=lightFrom(t), hasLight=!!lf;
+  var weekSel=h('select',{id:'f-week'}), oldestUnpaid=null, w;
+  if(hasLight){
+    var lo=addDays(cm,-7*51);
+    if(lf>lo) lo=lf;
+    for(w=cm;w>=lo;w=addDays(w,-7)) weekSel.append(h('option',{value:w,text:weekLabel(w)}));
+    for(w=lo;w<=cm;w=addDays(w,7)){
+      if(lightDueWeek(t,w)-paidLight(t.id,w)>0){oldestUnpaid=w;break}
+    }
+    weekSel.value=opts.week||oldestUnpaid||cm;
+    if(!weekSel.value) weekSel.value=cm;
+  }
+  var kindSel=h('select',{id:'f-kind'},h('option',{value:'loyer',text:'Loyer (par mois)'}),hasLight?h('option',{value:'lumiere',text:'Lumière (par semaine)'}):null);
+  if(hasLight&&(opts.kind==='lumiere'||(!opts.kind&&oldestUnpaid&&paidRent(t.id,defMonth)>=(Number(t.rent)||0)))) kindSel.value='lumiere';
+
+  var amt=h('input',{id:'f-amount',type:'text',inputmode:'numeric',autocomplete:'off'});
+  var left=h('p',{class:'hint'});
+  var touched=false;
+  function info(){
+    var k=kindSel.value, due, rest, key, label;
+    if(k==='lumiere'){
+      key=weekSel.value; due=lightDueWeek(t,key); rest=Math.max(0,due-paidLight(t.id,key));
+      label='la lumière ('+weekLabel(key).toLowerCase()+')';
+    } else {
+      key=sel.value; due=Number(t.rent)||0; rest=Math.max(0,due-paidRent(t.id,key));
+      label='le loyer de '+mlabel(key);
+    }
+    return {k:k,key:key,due:due,rest:rest,label:label};
+  }
+  var monthRow=field('Mois concerné',sel), weekRow2=field('Semaine concernée',weekSel);
+  function refresh(){
+    var i=info();
+    monthRow.hidden=i.k!=='loyer'; weekRow2.hidden=i.k!=='lumiere';
+    left.textContent='Reste à payer pour '+i.label+' : '+moneyText(i.rest);
+    if(!touched) amt.value=i.rest>0?String(i.rest):(i.due>0?String(i.due):'');
+  }
+  amt.addEventListener('input',function(){touched=true});
+  sel.addEventListener('change',refresh);
+  weekSel.addEventListener('change',function(){touched=false;refresh()});
+  kindSel.addEventListener('change',function(){touched=false;refresh()});
+  refresh();
+
+  var dateIn=h('input',{id:'f-date',type:'date',value:todayISO()});
+  var mode=h('select',{id:'f-mode'},MODES.map(function(m){return h('option',{value:m,text:m})}));
+  var note=h('input',{id:'f-note',type:'text',autocomplete:'off',maxlength:'120'});
+  var err=h('p',{class:'err',role:'alert'});
+  var btn=h('button',{class:'btn primary',type:'submit'},'Enregistrer et voir le reçu');
+  var form=h('form',{onsubmit:function(e){
+    e.preventDefault();
+    var amount=parseInt(String(amt.value).replace(/\D/g,''),10);
+    if(!amount||amount<=0){err.textContent='Entrez un montant supérieur à 0.';return}
+    var i=info();
+    if(!i.key){err.textContent='Choisissez le mois ou la semaine.';return}
+    err.textContent=''; btn.disabled=true;
+    var paidBefore=i.k==='lumiere'?paidLight(t.id,i.key):paidRent(t.id,i.key);
+    var itemOverdue=i.k==='lumiere'?(i.key<curMonday()):(idx(i.key)<idx(nowKey()));
+    var reduction=itemOverdue?Math.min(amount,i.rest):0;
+    var paidOn=dateIn.value||todayISO();
+    var ref=db.collection('payments').doc();
+    var p={
+      tenantId:t.id, tenantName:t.name||'', room:t.room||'', rent:Number(t.rent)||0,
+      kind:i.k, month:i.k==='lumiere'?String(i.key).slice(0,7):i.key,
+      amount:amount, paidOn:paidOn, method:mode.value, note:note.value.trim(),
+      receiptNo:'R-'+paidOn.replace(/-/g,'')+'-'+Math.random().toString(36).slice(2,6).toUpperCase(),
+      balanceAfter:Math.max(0,i.due-paidBefore-amount),
+      arrearsToDate:Math.max(0,overdueTotal(t)-reduction),
+      createdAt:new Date().toISOString()
+    };
+    if(i.k==='lumiere') p.week=i.key;
+    ref.set(p).then(function(){
+      p.id=ref.id; openReceipt(p);
+    }).catch(function(){
+      btn.disabled=false; err.textContent="L'enregistrement a échoué. Réessayez.";
+    });
+  }},
+    h('div',{class:'field'},h('p',{class:'name',text:t.name||'Sans nom'}),h('p',{class:'sub',text:(t.room?t.room+' · ':'')+moneyText(t.rent)+' par mois'})),
+    field('Ce paiement concerne',kindSel),
+    monthRow,weekRow2,
+    field('Montant reçu (FCFA)',amt,left),
+    field('Date du paiement',dateIn),
+    field('Mode de paiement',mode),
+    field('Note (facultatif)',note),
+    err,btn);
+  openSheet('Nouveau paiement',form);
+}
+
+/* ---------- receipt ---------- */
+function receiptRows(p){
+  var rows=[], lum=kindOf(p)==='lumiere';
+  if(settings.place) rows.push(['Maison',settings.place]);
+  if(settings.landlord) rows.push(['Bailleur',settings.landlord]);
+  rows.push(['Locataire',p.tenantName||'']);
+  if(p.room) rows.push(['Logement',p.room]);
+  rows.push(['Paiement',lum?'Lumière, '+weekLabel(payWeek(p)).toLowerCase():'Loyer de '+mlabel(p.month)]);
+  rows.push(['Montant reçu',moneyText(p.amount),true]);
+  rows.push(['Mode',p.method||'']);
+  rows.push(['Date',fmtDate(p.paidOn)]);
+  rows.push([lum?'Reste à payer cette semaine':'Reste à payer ce mois',moneyText(p.balanceAfter||0)]);
+  if(p.arrearsToDate!=null){
+    if(Number(p.arrearsToDate)>0) rows.push(['Arriérés à ce jour',moneyText(p.arrearsToDate)]);
+  } else if(Number(p.priorArrears)>0) rows.push(['Arriérés précédents',moneyText(p.priorArrears)]);
+  if(p.note) rows.push(['Note',p.note]);
+  return rows;
+}
+function receiptText(p){
+  var L=[kindOf(p)==='lumiere'?'REÇU DE LUMIÈRE':'REÇU DE LOYER','N° '+p.receiptNo,''];
+  receiptRows(p).forEach(function(r){L.push(r[0]+' : '+r[1])});
+  L.push('','Merci.');
+  return L.join('\n');
+}
+function waLink(phone,text){
+  var d=String(phone||'').replace(/\D/g,'');
+  if(d.indexOf('00')===0) d=d.slice(2);
+  if(d.length===9) d='237'+d;
+  return (d.length>=10?'https://wa.me/'+d:'https://wa.me/')+'?text='+encodeURIComponent(text);
+}
+function copyText(text){
+  function fallback(){
+    var ta=h('textarea',{readonly:'',style:'position:fixed;opacity:0;top:0;left:0'});
+    ta.value=text; document.body.append(ta); ta.select();
+    var ok=false; try{ok=document.execCommand('copy')}catch(e){}
+    ta.remove(); toast(ok?'Reçu copié':'Copie impossible. Utilisez WhatsApp.');
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){toast('Reçu copié')},fallback);
+  } else fallback();
+}
+function openReceipt(p){
+  var tenant=tenants.filter(function(t){return t.id===p.tenantId})[0];  var text=receiptText(p);
+  var card=h('div',{class:'receipt'},
+    h('p',{class:'r-title',text:kindOf(p)==='lumiere'?'Reçu de lumière':'Reçu de loyer'}),
+    h('p',{class:'r-no',text:'N° '+p.receiptNo}),
+    h('dl',null,receiptRows(p).map(function(r){
+      return h('div',{class:r[2]?'big':''},h('dt',{text:r[0]}),h('dd',{text:r[1]}));
+    })));
+  var confirming=false;
+  var cancel=h('button',{class:'btn small quiet danger',type:'button',onclick:function(){
+    if(!confirming){confirming=true;cancel.textContent='Confirmer : annuler ce paiement';return}
+    if(!db||!p.id) return noWrite();
+    if(blocked()) return;
+    cancel.disabled=true;
+    db.doc('payments/'+p.id).delete().then(function(){closeSheet();toast('Paiement annulé')})
+      .catch(function(){cancel.disabled=false;toast("Annulation impossible. Réessayez.")});
+  }},'Annuler ce paiement');
+  openSheet('Reçu',h('div',null,card,
+    h('div',{class:'sheet-actions'},
+      h('a',{class:'btn primary',href:waLink(tenant&&tenant.phone,text),target:'_blank',rel:'noopener'},'Envoyer sur WhatsApp'),
+      h('button',{class:'btn',type:'button',onclick:function(){copyText(text)}},'Copier le reçu'),
+      p.id?cancel:null)));
+}
+
+/* ---------- tenant form ---------- */
+function openTenant(t){
+  if(!db) return noWrite();
+    if(blocked()) return;
+  var nowI=idx(nowKey());
+  var name=h('input',{id:'f-name',type:'text',autocomplete:'off',maxlength:'80',value:t?t.name:''});
+  var room=h('input',{id:'f-room',type:'text',autocomplete:'off',maxlength:'60',value:t?t.room:''});
+  room.placeholder='Ex : Chambre 3';
+  var rent=h('input',{id:'f-rent',type:'text',inputmode:'numeric',autocomplete:'off',value:t?String(t.rent||''):''});
+  var phone=h('input',{id:'f-phone',type:'tel',autocomplete:'off',maxlength:'20',value:t?t.phone:''});
+  phone.placeholder='Ex : 6 70 00 00 00';
+  var start=monthSelect('f-start',nowI-36,nowI,t&&t.startMonth?t.startMonth:nowKey());
+  var err=h('p',{class:'err',role:'alert'});
+  var btn=h('button',{class:'btn primary',type:'submit'},t?'Enregistrer les changements':'Ajouter le locataire');
+  var archiveBtn=null;
+  if(t){
+    var asking=false;
+    archiveBtn=h('button',{class:'btn small quiet danger',type:'button',onclick:function(){
+      if(!asking){asking=true;archiveBtn.textContent='Confirmer : retirer ce locataire';return}
+      archiveBtn.disabled=true;
+      db.doc('tenants/'+t.id).update({archived:true}).then(function(){closeSheet();toast('Locataire retiré. Ses reçus sont gardés.')})
+        .catch(function(){archiveBtn.disabled=false;toast('Action impossible. Réessayez.')});
+    }},'Retirer ce locataire');
+  }
+  var form=h('form',{onsubmit:function(e){
+    e.preventDefault();
+    var r=parseInt(String(rent.value).replace(/\D/g,''),10);
+    if(!name.value.trim()){err.textContent='Entrez le nom du locataire.';return}
+    if(!r||r<=0){err.textContent='Entrez le loyer mensuel en FCFA.';return}
+    err.textContent=''; btn.disabled=true;
+    var keptRates=t&&Array.isArray(t.lightRates)?t.lightRates:[];
+    var data={name:name.value.trim(),room:room.value.trim(),rent:r,lightRates:keptRates,phone:phone.value.trim(),startMonth:start.value,archived:false};
+    var ref=t?db.doc('tenants/'+t.id):db.collection('tenants').doc();
+    ref.set(data).then(function(){closeSheet();toast(t?'Modifications enregistrées':'Locataire ajouté')})
+      .catch(function(){btn.disabled=false;err.textContent="L'enregistrement a échoué. Réessayez."});
+  }},
+    field('Nom du locataire',name),
+    field('Logement',room),
+    field('Loyer mensuel (FCFA)',rent),
+    h('p',{class:'hint',text:'Le montant de lumière se règle sur la fiche lumière du locataire.'}),
+    field('Numéro WhatsApp (facultatif)',phone,h('p',{class:'hint',text:'Sert à envoyer le reçu directement à ce numéro.'})),
+    field('Suivre les loyers à partir de',start,h('p',{class:'hint',text:'Choisissez le mois en cours, sauf si vous voulez noter les mois passés.'})),
+    err,btn,archiveBtn);
+  openSheet(t?'Modifier le locataire':'Nouveau locataire',form);
+}
+
+/* ---------- settings ---------- */
+function openSettings(){
+  if(!db) return noWrite();
+    if(blocked()) return;
+  var landlord=h('input',{id:'f-landlord',type:'text',autocomplete:'off',maxlength:'80',value:settings.landlord||''});
+  var place=h('input',{id:'f-place',type:'text',autocomplete:'off',maxlength:'80',value:settings.place||''});
+  place.placeholder='Ex : Immeuble, quartier';
+  var err=h('p',{class:'err',role:'alert'});
+  var btn=h('button',{class:'btn primary',type:'submit'},'Enregistrer');
+  var form=h('form',{onsubmit:function(e){
+    e.preventDefault(); btn.disabled=true;
+    db.doc('settings/main').set({landlord:landlord.value.trim(),place:place.value.trim()})
+      .then(function(){closeSheet();toast('Réglages enregistrés')})
+      .catch(function(){btn.disabled=false;err.textContent="L'enregistrement a échoué. Réessayez."});
+  }},
+    h('p',{class:'hint',text:'Ces informations apparaissent sur chaque reçu.'}),
+    field('Nom du bailleur',landlord),
+    field('Maison ou adresse',place),
+    err,btn);
+  var out=h('button',{class:'btn quiet danger',type:'button',onclick:function(){closeSheet();sb.auth.signOut()}},'Se déconnecter');
+  openSheet('Réglages',h('div',{class:'stack'},form,h('p',{class:'hint',text:user?'Connecté avec : '+user.email:''}),out));
+}
+
+/* ---------- wiring ---------- */
+$('#prev').addEventListener('click',function(){month=fromIdx(idx(month)-1);render()});
+$('#next').addEventListener('click',function(){month=fromIdx(idx(month)+1);render()});
+$('#btnAdd').addEventListener('click',function(){openTenant(null)});
+$('#btnSettings').addEventListener('click',openSettings);
+$('#btnAdmin').addEventListener('click',function(){openAdmin()});
+
+function showNote(msg){var n=$('#syncNote');n.textContent=msg;n.hidden=!msg}
+
+function toDocs(snap){return snap.docs.map(function(d){var o=Object.assign({},d.data()||{});o.id=d.id;return o})}
+
+function start(){
+  render();
+  var timer=setTimeout(function(){
+    if(!(loaded.t&&loaded.p)) showNote('Connexion lente. Les données affichées peuvent ne pas être à jour.');
+  },10000);
+  function onErr(){clearTimeout(timer);showNote('Impossible de lire le cahier pour le moment.')}
+  function check(){if(loaded.t&&loaded.p){clearTimeout(timer);showNote('')}}
+  db.collection('tenants').onSnapshot(function(s){
+    tenants=toDocs(s); if(!s.metadata.fromCache) loaded.t=true; check(); render();
+  },onErr);
+  db.collection('payments').onSnapshot(function(s){
+    payments=toDocs(s); if(!s.metadata.fromCache) loaded.p=true; check(); render();
+  },onErr);
+  db.doc('settings/main').onSnapshot(function(s){
+    settings=s.exists?(s.data()||{}):{}; render();
+  },function(){});
+}
+
+/* ---------- Supabase : base de données et comptes ---------- */
+var SUPA_URL='https://aiwkfgosqilnxgbixyic.supabase.co';
+var SUPA_KEY='sb_publishable_QDGKMptLCymsBJlNcwWICg_EIb4tCej';
+var sb=null, user=null;
+
+/* ---------- abonnement ---------- */
+var PAY_NUM='687 97 18 64', PRICE='3 000 FCFA';
+var sub=null, canWrite=true, isAdmin=false;
+function subEnd(s){
+  var a=s&&s.trial_ends?new Date(s.trial_ends).getTime():0;
+  var b=s&&s.paid_until?new Date(s.paid_until).getTime():0;
+  return Math.max(a,b);
+}
+function daysLeft(end){return Math.ceil((end-Date.now())/86400000)}
+function isPaid(s){return !!(s&&s.paid_until&&new Date(s.paid_until).getTime()>=new Date(s.trial_ends).getTime())}
+function blocked(){
+  if(canWrite) return false;
+  toast("Abonnement terminé. Lisez le message en haut de la page.");
+  window.scrollTo(0,0);
+  return true;
+}
+function showSub(){
+  var n=$('#subNote');
+  $('#btnAdmin').hidden=!isAdmin;
+  if(!sub){canWrite=true;n.hidden=true;return}
+  var left=daysLeft(subEnd(sub)), paid=isPaid(sub);
+  canWrite=left>0||isAdmin;
+  var how=' Pour payer : envoyez '+PRICE+' par Orange Money au '+PAY_NUM+', puis envoyez la preuve de paiement avec votre adresse email au même numéro.';
+  if(left<=0){
+    n.className='note bad';
+    n.textContent='Abonnement terminé.'+how+' Vos données sont conservées, mais vous ne pouvez plus ajouter de paiement ni de locataire.';
+    n.hidden=false;
+  } else if(!paid){
+    n.className='note info';
+    n.textContent='Essai gratuit : '+left+(left>1?' jours restants.':' jour restant.');
+    n.hidden=false;
+  } else if(left<=7){
+    n.className='note';
+    n.textContent='Abonnement : '+left+(left>1?' jours restants.':' jour restant.')+how;
+    n.hidden=false;
+  } else n.hidden=true;
+}
+function loadSub(){
+  if(!sb||!user) return;
+  var uid=user.id;
+  Promise.all([
+    sb.from('subscriptions').select('trial_ends,paid_until').eq('user_id',uid).maybeSingle(),
+    sb.rpc('is_admin')
+  ]).then(function(r){
+    if(!user||user.id!==uid) return;
+    sub=(r[0]&&!r[0].error&&r[0].data)||null;
+    isAdmin=!!(r[1]&&!r[1].error&&r[1].data===true);
+    showSub();
+  }).catch(function(){sub=null;isAdmin=false;showSub()});
+}
+function openAdmin(){
+  if(!isAdmin) return;
+  var box=h('div',{class:'stack'},h('p',{class:'hint',text:'Chargement…'}));
+  openSheet('Abonnés',box);
+  sb.from('subscriptions').select('user_id,email,trial_ends,paid_until,created_at').order('created_at',{ascending:false}).then(function(r){
+    if(r.error) throw r.error;
+    var list=r.data||[];
+    if(!list.length){box.replaceChildren(h('p',{class:'hint',text:'Aucun abonné pour le moment.'}));return}
+    var rows=list.map(function(s){
+      var end=subEnd(s), left=daysLeft(end);
+      var etat=left>0?((isPaid(s)?'Abonné':'Essai')+' '+left+' j'):'Expiré';
+      return h('li',null,
+        h('span',{class:'st '+(left>0?'ok':'bad'),text:etat}),
+        h('span',{class:'a'},h('b',{text:s.email||'(sans email)'}),' · fin le '+fmtDate(new Date(end).toISOString().slice(0,10))),
+        h('button',{class:'btn small',type:'button',onclick:function(){addMonth(s.user_id,this)}},'+30 jours'));
+    });
+    box.replaceChildren(h('p',{class:'hint',text:'Quand un paiement Orange Money est reçu, appuyez sur +30 jours pour ce bailleur.'}),h('ul',{class:'pay-list'},rows));
+  }).catch(function(){box.replaceChildren(h('p',{class:'err',text:'Impossible de lire la liste.'}))});
+}
+function addMonth(uid,btn){
+  btn.disabled=true;
+  sb.rpc('admin_add_month',{target:uid}).then(function(r){
+    if(r.error) throw r.error;
+    toast('Abonnement prolongé de 30 jours');
+    openAdmin();
+    if(user&&user.id===uid) loadSub();
+  }).catch(function(){btn.disabled=false;toast("Action impossible. Réessayez.")});
+}
+
+function uuid(){
+  if(window.crypto&&crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(ch){
+    var r=Math.random()*16|0; return (ch==='x'?r:(r&3|8)).toString(16);
+  });
+}
+
+/* Petite couche qui garde le même fonctionnement que le reste de l'application. */
+function makeDb(){
+  var listeners={tenants:[],payments:[],settings:[]};
+  function loadAll(coll){
+    var out=[];
+    function page(from){
+      return sb.from('records').select('id,data').eq('coll',coll)
+        .order('created_at',{ascending:true}).order('id',{ascending:true}).range(from,from+999)
+        .then(function(r){
+          if(r.error) throw r.error;
+          out=out.concat(r.data||[]);
+          return (r.data&&r.data.length===1000)?page(from+1000):out;
+        });
+    }
+    return page(0);
+  }
+  function emit(coll){
+    return loadAll(coll).then(function(rows){
+      listeners[coll].forEach(function(l){l.ok(rows)});
+    }).catch(function(e){
+      listeners[coll].forEach(function(l){l.err(e)});
+    });
+  }
+  function done(coll){return function(res){if(res&&res.error) throw res.error; return emit(coll)}}
+  function clean(data){var d=Object.assign({},data); delete d.id; return d}
+  function docRef(coll,id){
+    var rid=coll==='settings'?user.id:id;
+    return {
+      id:id,
+      set:function(data){
+        return sb.from('records').upsert({id:rid,owner:user.id,coll:coll,data:clean(data),updated_at:new Date().toISOString()}).then(done(coll));
+      },
+      update:function(patch){
+        return sb.from('records').select('data').eq('id',rid).single().then(function(r){
+          if(r.error) throw r.error;
+          var merged=Object.assign({},r.data.data||{},patch);
+          return sb.from('records').update({data:merged,updated_at:new Date().toISOString()}).eq('id',rid);
+        }).then(done(coll));
+      },
+      delete:function(){
+        return sb.from('records').delete().eq('id',rid).then(done(coll));
+      },
+      onSnapshot:function(ok,err){
+        listeners[coll].push({
+          ok:function(rows){
+            var row=rows.filter(function(x){return x.id===rid})[0];
+            ok({exists:!!row,data:function(){return row?(row.data||{}):{}}});
+          },
+          err:err||function(){}
+        });
+        emit(coll);
+      }
+    };
+  }
+  return {
+    collection:function(coll){
+      return {
+        doc:function(id){return docRef(coll,id||uuid())},
+        onSnapshot:function(ok,err){
+          listeners[coll].push({
+            ok:function(rows){
+              ok({metadata:{fromCache:false},docs:rows.map(function(r){return {id:r.id,data:function(){return r.data||{}}}})});
+            },
+            err:err||function(){}
+          });
+          emit(coll);
+        }
+      };
+    },
+    doc:function(path){var p=String(path).split('/');return docRef(p[0],p[1])},
+    refresh:function(){emit('tenants');emit('payments');emit('settings')}
+  };
+}
+
+/* ---------- connexion ---------- */
+var authMode='login';
+function setAuthMode(m){
+  authMode=m;
+  $('#authBtn').textContent=m==='login'?'Se connecter':'Créer mon compte';
+  $('#authSwitch').textContent=m==='login'?'Créer un compte':'J’ai déjà un compte';
+  $('#authIntro').textContent=m==='login'?'Connectez-vous pour retrouver votre cahier.':'Créez votre compte de bailleur. 1 mois d’essai gratuit, puis 3 000 FCFA par mois. Vos données restent privées.';
+  $('#authHint').hidden=m==='login';
+  $('#a-pass').setAttribute('autocomplete',m==='login'?'current-password':'new-password');
+  $('#authErr').textContent=''; $('#authOk').hidden=true;
+}
+function authMessage(e){
+  var m=String(e&&e.message||'').toLowerCase();
+  if(m.indexOf('invalid login')>=0) return 'Email ou mot de passe incorrect.';
+  if(m.indexOf('not confirmed')>=0) return "Confirmez d'abord votre adresse email : ouvrez le mail reçu, puis reconnectez-vous.";
+  if(m.indexOf('already registered')>=0||m.indexOf('already been registered')>=0) return 'Cette adresse a déjà un compte. Connectez-vous.';
+  if(m.indexOf('rate limit')>=0||m.indexOf('too many')>=0||m.indexOf('security purposes')>=0) return 'Trop de demandes. Réessayez dans quelques minutes.';
+  if(m.indexOf('password')>=0) return 'Mot de passe trop court : au moins 6 caractères.';
+  if(m.indexOf('fetch')>=0||m.indexOf('network')>=0) return 'Pas de connexion internet. Réessayez.';
+  return "La connexion a échoué. Réessayez.";
+}
+$('#authSwitch').addEventListener('click',function(){setAuthMode(authMode==='login'?'signup':'login')});
+$('#authForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  var email=$('#a-email').value.trim(), pass=$('#a-pass').value;
+  var err=$('#authErr'), ok=$('#authOk'), btn=$('#authBtn');
+  err.textContent=''; ok.hidden=true;
+  if(!/^\S+@\S+\.\S+$/.test(email)){err.textContent='Entrez une adresse email valide.';return}
+  if(pass.length<6){err.textContent='Le mot de passe doit avoir au moins 6 caractères.';return}
+  if(!sb){err.textContent='Service indisponible. Vérifiez votre connexion et rechargez la page.';return}
+  btn.disabled=true;
+  var job=authMode==='login'?sb.auth.signInWithPassword({email:email,password:pass}):sb.auth.signUp({email:email,password:pass});
+  job.then(function(res){
+    btn.disabled=false;
+    if(res.error){err.textContent=authMessage(res.error);return}
+    if(authMode==='signup'&&!(res.data&&res.data.session)){
+      ok.textContent='Compte créé. Ouvrez le mail de confirmation envoyé à '+email+', puis connectez-vous.';
+      ok.hidden=false; setAuthMode('login'); ok.hidden=false;
+    }
+  }).catch(function(x){btn.disabled=false;err.textContent=authMessage(x)});
+});
+
+function resetState(){tenants=[];payments=[];settings={};loaded.t=false;loaded.p=false}
+function enter(session){
+  if(session&&session.user){
+    if(user&&user.id===session.user.id) return;
+    user=session.user; resetState();
+    $('#auth').hidden=true; document.querySelector('.app').hidden=false;
+    db=makeDb(); start(); loadSub();
+  } else {
+    user=null; db=null; sub=null; isAdmin=false; canWrite=true; $('#subNote').hidden=true; $('#btnAdmin').hidden=true; resetState(); closeSheet(); showNote('');
+    document.querySelector('.app').hidden=true; $('#auth').hidden=false;
+    $('#a-pass').value='';
+  }
+}
+
+if(window.supabase&&typeof window.supabase.createClient==='function'){
+  sb=window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+  sb.auth.onAuthStateChange(function(event,session){
+    setTimeout(function(){enter(session)},0);
+  });
+} else {
+  setAuthMode('login');
+  $('#auth').hidden=false;
+  $('#authErr').textContent='Impossible de charger le service. Vérifiez votre connexion internet et rechargez la page.';
+}
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&db&&db.refresh){db.refresh();loadSub()}});
+})();
+</script>
+
+</body></html>
